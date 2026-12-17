@@ -115,22 +115,32 @@ macro_rules! impl_numtoa_const_for_base_on_type {
         }
 
         #[doc = concat!("converts the specified [", stringify!($type_name), "] to its ASCII representation in base ", $base, ", left-padded to the specified length with the provided byte")]
+        ///
+        /// # Panics
+        ///
+        /// Panics if `padding` is not an ASCII byte.
         pub const fn $padded_function_name<const LENGTH: usize>(
             num: $type_name,
             padding: u8,
         ) -> AsciiNumber<LENGTH> {
             const { assert!(LENGTH >= { Self::$required_space_constant_name }) }
+            assert!(padding.is_ascii(), "padding byte must be ASCII");
             let mut string = [padding; LENGTH];
             let _ = $core_function_name(num, $base, &mut string);
             return AsciiNumber { string, start: 0 };
         }
 
         #[doc = concat!("converts the specified [", stringify!($type_name), "] to its ASCII representation in base ", $base, ", left-filled to the specified length with the provided byte")]
+        ///
+        /// # Panics
+        ///
+        /// Panics if `fill` is not an ASCII byte.
         pub const fn $filled_function_name<const LENGTH: usize>(
             num: $type_name,
             fill: u8,
         ) -> AsciiNumber<{ Self::$required_space_constant_name }> {
             const { assert!(LENGTH <= { Self::$required_space_constant_name }) }
+            assert!(fill.is_ascii(), "fill byte must be ASCII");
             let mut string = [fill; Self::$required_space_constant_name];
             let start = Self::$required_space_constant_name
                 - const_max(LENGTH, $core_function_name(num, $base, &mut string).len());
@@ -367,6 +377,28 @@ fn str_convenience_wacky_filling() {
 }
 
 #[test]
+#[should_panic(expected = "padding byte must be ASCII")]
+fn padded_rejects_non_ascii() {
+    let _ = BaseN::<10>::u8_padded::<3>(0, 0xF0);
+}
+
+#[test]
+#[should_panic(expected = "fill byte must be ASCII")]
+fn filled_rejects_non_ascii() {
+    let _ = BaseN::<10>::u8_filled::<3>(0, 0x80);
+}
+
+#[test]
+fn padded_accepts_max_ascii() {
+    assert_eq!(BaseN::<10>::u8_padded::<4>(7, 0x7F).as_slice(), b"\x7f\x7f\x7f7");
+}
+
+#[test]
+fn filled_accepts_max_ascii() {
+    assert_eq!(BaseN::<10>::u8_filled::<3>(7, 0x7F).as_slice(), b"\x7f\x7f7");
+}
+
+#[test]
 fn base10_i8_all_base10() {
     for i in i8::MIN..i8::MAX {
         let _ = BaseN::<10>::i8(i);
@@ -393,3 +425,4 @@ fn base16_u8_all_base16() {
         let _ = BaseN::<16>::u8(i);
     }
 }
+
